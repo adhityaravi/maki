@@ -483,6 +483,7 @@ async def _invoke_with_json_retry(
     ``log.exception``. A retry that still fails to parse JSON also raises
     502 with the accumulated usage logged for cost triage.
     """
+    token_usage = None
     try:
         text, token_usage = await invoke_claude(
             user_prompt,
@@ -547,7 +548,13 @@ async def _invoke_with_json_retry(
         # into a public-ish error body. Keep the body opaque ("upstream timeout")
         # and rely on the structured log inside invoke_claude for triage
         # (mode, prompt_len, elapsed_ms). Also pairs with #158. See #350.
-        log.warning("Claude invocation timed out", extra={"request_id": request_id})
+        log.warning(
+            "Claude invocation timed out",
+            extra={
+                "request_id": request_id,
+                "token_usage": token_usage.to_log_dict() if token_usage is not None else None,
+            },
+        )
         raise HTTPException(status_code=502, detail="upstream timeout")
     except Exception:
         # ``detail=str(e)`` used to be here; it leaked exception text from
@@ -555,7 +562,13 @@ async def _invoke_with_json_retry(
         # body (DSN fragments, provider file paths, traceback-adjacent
         # detail). Full exception is preserved in the server log via
         # ``log.exception``; the response body stays opaque. See #158.
-        log.exception("Claude invocation failed", extra={"request_id": request_id})
+        log.exception(
+            "Claude invocation failed",
+            extra={
+                "request_id": request_id,
+                "token_usage": token_usage.to_log_dict() if token_usage is not None else None,
+            },
+        )
         raise HTTPException(status_code=502, detail="upstream error")
 
 
